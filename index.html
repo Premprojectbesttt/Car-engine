@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Engine & Car Motion Simulator</title>
+    <style>
+        body {
+            background: linear-gradient(to bottom, #e6f0ff 0%, #f2f2f2 50%);
+            font-family: "Segoe UI", sans-serif;
+            text-align: center;
+        }
+
+        h1 {
+            color: #333;
+            margin: 10px 0;
+        }
+
+        #container {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        canvas {
+            background: white;
+            border: 2px solid #aaa;
+            border-radius: 12px;
+            margin: 10px;
+        }
+
+        .controls {
+            margin: 15px;
+            font-size: 18px;
+            text-align: left;
+        }
+
+        input[type=range] {
+            width: 300px;
+        }
+
+        .info {
+            color: #0066cc;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        #gaugeCanvas {
+            border: 2px solid #aaa;
+            border-radius: 12px;
+            background: white;
+            margin-left: 20px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Engine & Car Motion Simulator</h1>
+    <div id="container">
+        <div>
+            <canvas id="engine" width="800" height="600"></canvas>
+            <div class="controls">
+                <div class="info" id="phaseInfo"></div>
+                <label>RPM: <span id="rpmDisplay">1000</span></label><br>
+                <input type="range" id="rpmSlider" min="500" max="6000" step="100" value="1000"><br><br>
+                <label>Speed Modifier: <span id="speedDisplay">0.05</span></label><br>
+                <input type="range" id="speedSlider" min="0.01" max="2" step="0.01" value="0.05">
+            </div>
+        </div>
+        <canvas id="gaugeCanvas" width="200" height="200"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("engine");
+        const ctx = canvas.getContext("2d");
+        const phaseInfo = document.getElementById("phaseInfo");
+        const rpmSlider = document.getElementById("rpmSlider");
+        const rpmDisplay = document.getElementById("rpmDisplay");
+        const speedSlider = document.getElementById("speedSlider");
+        const speedDisplay = document.getElementById("speedDisplay");
+
+        // เครื่องยนต์
+        let angle = 0;
+        const crankLength = 70;
+        const rodLength = 200;
+        const originX = 250;
+        const originY = 300;
+        const pistonWidth = 100;
+        const pistonHeight = 80;
+
+        // รถ
+        let carX = 0;
+        const roadY = 520;
+        const carSpeedFactor = 0.003;
+
+        // Gauge
+        const gaugeCanvas = document.getElementById("gaugeCanvas");
+        const gaugeCtx = gaugeCanvas.getContext("2d");
+
+        function drawGauge(rpm) {
+            const width = gaugeCanvas.width;
+            const height = gaugeCanvas.height;
+            gaugeCtx.clearRect(0, 0, width, height);
+
+            // วาดหน้าปัด
+            gaugeCtx.fillStyle = "#ddd";
+            gaugeCtx.beginPath();
+            gaugeCtx.arc(width / 2, height / 2, width / 2 - 10, 0, Math.PI * 2);
+            gaugeCtx.fill();
+            gaugeCtx.strokeStyle = "#333";
+            gaugeCtx.lineWidth = 2;
+            gaugeCtx.stroke();
+
+            // วาดเข็ม
+            const angle = (rpm / 6000) * Math.PI * 1.5 - Math.PI * 0.75; // ปรับให้หมุน 270°
+            const needleLength = width / 2 - 20;
+            gaugeCtx.beginPath();
+            gaugeCtx.moveTo(width / 2, height / 2);
+            gaugeCtx.lineTo(width / 2 + needleLength * Math.cos(angle), height / 2 + needleLength * Math.sin(angle));
+            gaugeCtx.strokeStyle = "orange";
+            gaugeCtx.lineWidth = 4;
+            gaugeCtx.stroke();
+
+            // จุดศูนย์กลาง
+            gaugeCtx.beginPath();
+            gaugeCtx.arc(width / 2, height / 2, 6, 0, Math.PI * 2);
+            gaugeCtx.fillStyle = "blue";
+            gaugeCtx.fill();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const rpm = parseInt(rpmSlider.value);
+            rpmDisplay.textContent = rpm;
+
+            const speedModifier = parseFloat(speedSlider.value);
+            speedDisplay.textContent = speedModifier;
+
+            const radPerFrame = (rpm / 60) * (2 * Math.PI / 60) * speedModifier;
+            angle += radPerFrame;
+
+            // จังหวะเครื่องยนต์
+            const deg = (angle * 180 / Math.PI) % 720;
+            let phase = "";
+            if (deg < 180) phase = "1. ดูด (Intake)";
+            else if (deg < 360) phase = "2. อัด (Compression)";
+            else if (deg < 540) phase = "3. ระเบิด (Power)";
+            else phase = "4. คาย (Exhaust)";
+            phaseInfo.textContent = phase;
+
+            const crankX = originX + crankLength * Math.cos(angle);
+            const crankY = originY + crankLength * Math.sin(angle);
+            const pistonY = originY + crankLength * Math.sin(angle) + Math.sqrt(rodLength ** 2 - (crankLength * Math.cos(angle)) ** 2);
+            const pistonX = originX - pistonWidth / 2;
+
+            // ห้องเผาไหม้
+            ctx.fillStyle = "#ddd";
+            ctx.fillRect(pistonX + pistonWidth / 2, 50, 200, 150);
+            ctx.strokeRect(pistonX + pistonWidth / 2, 50, 200, 150);
+
+            // วาล์ว
+            const intakeOpen = deg < 180;
+            const exhaustOpen = deg > 540;
+            ctx.fillStyle = intakeOpen ? "#00cc66" : "#666";
+            ctx.fillRect(pistonX + pistonWidth / 2 + 30, 40, 20, intakeOpen ? 20 : 10);
+            ctx.fillStyle = exhaustOpen ? "#cc0000" : "#666";
+            ctx.fillRect(pistonX + pistonWidth / 2 + 150, 40, 20, exhaustOpen ? 20 : 10);
+
+            // ลูกสูบ
+            ctx.fillStyle = "#555";
+            ctx.fillRect(pistonX, pistonY - pistonHeight, pistonWidth, pistonHeight);
+
+            // ก้านสูบ
+            ctx.beginPath();
+            ctx.moveTo(crankX, crankY);
+            ctx.lineTo(pistonX + pistonWidth / 2, pistonY - pistonHeight / 2);
+            ctx.strokeStyle = "#ff6600";
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // ข้อเหวี่ยง
+            ctx.beginPath();
+            ctx.moveTo(originX, originY);
+            ctx.lineTo(crankX, crankY);
+            ctx.strokeStyle = "#0077cc";
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // จุดหมุน
+            ctx.beginPath();
+            ctx.arc(originX, originY, 8, 0, 2 * Math.PI);
+            ctx.fillStyle = "#0077cc";
+            ctx.fill();
+
+            // ไฟระเบิด
+            if (deg >= 360 && deg < 540) {
+                const flameIntensity = 1 - Math.abs((deg - 450) / 90);
+                ctx.fillStyle = `rgba(255,150,0,${flameIntensity})`;
+                ctx.beginPath();
+                ctx.arc(pistonX + pistonWidth / 2 + 100, 120, 40, 0, 2 * Math.PI);
+                ctx.fill();
+            }
+
+            // รถ
+            const carSpeed = rpm * carSpeedFactor * speedModifier;
+            carX += carSpeed;
+            if (carX > canvas.width + 150) carX = -150;
+
+            ctx.fillStyle = "#333";
+            ctx.fillRect(0, roadY, canvas.width, 40);
+            for (let i = 0; i < canvas.width; i += 60) {
+                ctx.fillStyle = "#ffcc00";
+                ctx.fillRect(i, roadY + 18, 30, 5);
+            }
+
+            ctx.save();
+            ctx.translate(carX, roadY - 40);
+            ctx.fillStyle = "#007bff";
+            ctx.fillRect(0, 0, 120, 30);
+            ctx.fillRect(20, -25, 80, 25);
+            ctx.fillStyle = "#000";
+            ctx.beginPath();
+            ctx.arc(25, 30, 12, 0, 2 * Math.PI);
+            ctx.arc(95, 30, 12, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.restore();
+
+            // วาด Gauge ข้าง ๆ
+            drawGauge(rpm);
+
+            requestAnimationFrame(draw);
+        }
+
+        draw();
+    </script>
+</body>
+
+</html>
